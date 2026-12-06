@@ -17,7 +17,7 @@ client = genai.Client(api_key=MY_API_KEY)
 
 # 빠른 속도와 넉넉한 한도의 Flash 모델 유지
 MODEL_NAME = "gemini-flash-lite-latest"
-print(f">> 시스템: 불사조 로직 탑재 완료! [{MODEL_NAME}]로 사냥을 시작합니다.\n")
+print(f">> 시스템: 공고 선별을 시작합니다. (모델: {MODEL_NAME})\n")
 
 def ask_ai_master(title, text):
     if not text or len(text) < 100: 
@@ -58,7 +58,7 @@ def ask_ai_master(title, text):
     본문: {clean_text}
     """
     
-    # 🚨 핵심: 429 에러 시 튕기지 않고 최대 3번까지 60초 대기 후 재시도
+    # 429/503 등 일시 오류 시 60초 대기 후 최대 3회 재시도
     for attempt in range(3):
         try:
             # 질문 속도 여유 있게 조절
@@ -73,24 +73,24 @@ def ask_ai_master(title, text):
                 
         except Exception as e:
             error_msg = str(e)
-            print(f"\n      >> [진짜 에러 확인]: {error_msg}")
-            # 503이랑 UNAVAILABLE(서버 바쁨)까지 싹 다 감시망에 넣습니다!
+            print(f"\n      >> [오류 확인]: {error_msg}")
+            # 429/503 및 일시적 서버 과부하 오류 재시도
             if any(x in error_msg for x in ["429", "503", "RESOURCE_EXHAUSTED", "UNAVAILABLE"]):
-                print(f"\n      >> [!] 구글 1분 차단기 발동! 60초간 숨 고르고 다시 공격합니다... (현재 {attempt+1}/3회)")
-                time.sleep(60.0) # 1분간 완전히 멈춰서 구글 서버가 안정될 때까지 대기
-                continue # 버리지 않고 다시 위로 올라가서 재시도
+                print(f"\n      >> [!] 요청 제한 또는 일시 오류 발생. 60초 대기 후 재시도합니다. ({attempt+1}/3회)")
+                time.sleep(60.0) # API 안정화를 위해 60초 대기
+                continue
             else:
                 return f"ERROR: API 호출 실패 ({error_msg})"
                 
     return "ERROR: 과부하로 인해 3회 재시도했으나 실패 (건너뜀)"
 
-def run_immortal_hunter():
+def run_notice_screener():
     headers = {'User-Agent': 'Mozilla/5.0'}
     final_results = []
     forbidden_pattern = re.compile(r"\[(서울|부산|대구|인천|대전|울산|세종|경기|강원|충북|충남|경북|경남|제주)\]|\((서울|부산|대구|인천|대전|울산|세종|경기|강원|충북|충남|경북|경남|제주)\)")
     
     for page in range(1, 21):
-        print(f"--- [Page {page}] Deep Scanning ---")
+        print(f"--- [Page {page}] 공고 목록 수집 ---")
         url = f"https://www.bizinfo.go.kr/web/lay1/bbs/S1T122C128/AS/74/list.do?cpage={page}&rows=50"
         
         try:
@@ -173,10 +173,10 @@ def run_immortal_hunter():
                     cell.fill = row_fill
             # ---------------------------------------
 
-        print(f"\n[작업 완료] 총 {len(final_results)}건 포획!")
+        print(f"\n[작업 완료] 총 {len(final_results)}건 채택 후보 저장 완료")
         print(f">> 저장 폴더: {os.path.abspath(folder_name)}")
         print(f">> 파일 이름: {os.path.basename(file_name)}")
     else:
         print("\n[작업 완료] 조건에 맞는 공고가 0건입니다.")
 if __name__ == "__main__":
-    run_immortal_hunter()
+    run_notice_screener()
